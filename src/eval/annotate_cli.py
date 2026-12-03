@@ -156,7 +156,7 @@ def print_summary(rows: list[dict], path: Path) -> None:
     print(f"File: {path}")
     if remaining == 0:
         print("Semua baris pada file ini sudah berlabel.")
-        print("Setelah anotator A dan B selesai, jalankan: python src/eval/adjudicate_qrels.py")
+        print("Setelah anotator A dan B selesai, jalankan: python src/eval/adjudicate_cli.py")
     print(line("="))
 
 

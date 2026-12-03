@@ -48,8 +48,53 @@ Teks passage penuh diambil dari
 `warisai_dataset/indexes/heading/chunks_meta.jsonl` jika tersedia; jika tidak,
 program memakai `passage_preview` dari CSV. Tidak ada dependensi eksternal.
 
-Setelah anotator A dan B selesai:
+## Adjudikasi Disagreement (CLI)
+
+Setelah anotator A dan B selesai, jalankan ajudikator untuk memutuskan baris
+yang labelnya berbeda. Hanya baris disagreement yang ditampilkan; label A dan B
+yang sama otomatis dipakai.
 
 ```bash
-python src/eval/adjudicate_qrels.py
+# Mulai ajudikasi (default: benchmark/annotation_annotator_A.csv dan B.csv)
+python src/eval/adjudicate_cli.py
+
+# Revisi keputusan yang sudah dibuat
+python src/eval/adjudicate_cli.py --review
+
+# Hanya query tertentu
+python src/eval/adjudicate_cli.py --query Q_001
+
+# Hanya cek statistik dan tulis output, tanpa interaksi
+python src/eval/adjudicate_cli.py --report-only
 ```
+
+Kontrol saat adjudikasi:
+
+| Input | Fungsi |
+|---|---|
+| `0` / `1` / `2` | tetapkan label akhir lalu lanjut |
+| `a` | ikuti label anotator A |
+| `b` | ikuti label anotator B |
+| `p` | kembali ke disagreement sebelumnya |
+| `s` | lewati (tetap `PENDING`) |
+| `n` | tambah/ubah catatan keputusan |
+| `q` | simpan dan keluar |
+| `?` | bantuan |
+
+Output:
+
+- `benchmark/disagreement_log.csv` — semua disagreement beserta label A/B,
+  keputusan akhir, status (`RESOLVED`/`PENDING`), dan catatan.
+- `benchmark/qrels.tsv` — hanya ditulis jika **seluruh baris** sudah berlabel
+  A+B dan semua disagreement sudah diputuskan.
+- `benchmark/qrels_partial.tsv` — hasil sementara selama masih ada baris yang
+  belum final; `qrels.tsv` lama tidak ditimpa.
+- `--allow-partial` — tetap tulis `qrels.tsv` walau belum lengkap, untuk
+  evaluasi subset/dev. Gunakan dengan sadar, bukan untuk benchmark final.
+
+Program juga menampilkan jumlah pasangan lengkap, persentase kesepakatan, dan
+**Cohen's kappa** antara anotator A dan B. Keputusan disimpan setelah setiap
+input sehingga adjudikasi bisa dilanjutkan kapan saja.
+
+`src/eval/adjudicate_qrels.py` tetap tersedia sebagai alias kompatibilitas dan
+sekarang menjalankan CLI yang sama.

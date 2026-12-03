@@ -52,6 +52,8 @@ ART_0050,commentary,not_applicable,0,0,0,0,0
 KHI_001,normative,not_applicable,0,0,0,0,0
 KHI_002,normative,not_applicable,0,0,0,0,0
 KHI_003,guidance,not_applicable,0,0,0,0,0
+OTH_0001,commentary,not_applicable,0,0,0,0,0
+OTH_0002,commentary,not_applicable,0,0,0,0,0
 PA_0001,court_decision,auto_masked_needs_spotcheck,0,0,93,16,109
 PA_0002,court_decision,auto_masked_needs_spotcheck,0,0,30,9,39
 PA_0003,court_decision,auto_masked_needs_spotcheck,0,0,71,0,71

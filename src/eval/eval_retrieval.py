@@ -118,7 +118,7 @@ def main() -> None:
 
     model = SentenceTransformer("intfloat/multilingual-e5-small", local_files_only=True)
     report = {"qrels_used": qrels_path.name, "results": {}}
-    for strat in ["fixed", "heading", "hierarchical"]:
+    for strat in ["fixed", "heading", "structure_aware", "hierarchical"]:
         bm, dn, hy = retrieve_for_strategy(strat, dev_queries, model)
         report["results"][strat] = {
             "bm25": eval_rankings(bm, qrels),
