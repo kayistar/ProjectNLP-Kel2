@@ -28,6 +28,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import shutil
 import sys
 import textwrap
@@ -36,7 +37,16 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 BENCH_DIR = BASE_DIR / "benchmark"
-CHUNKS_PATH = BASE_DIR / "warisai_dataset" / "indexes" / "heading" / "chunks_meta.jsonl"
+INDEX_ROOT = BASE_DIR / "warisai_dataset" / "indexes"
+CHUNKS_PATH = INDEX_ROOT / "heading" / "chunks_meta.jsonl"
+
+# Suffix chunk_id -> folder index, dipakai untuk mengambil teks penuh.
+INDEX_BY_SUFFIX = {
+    "_fix_": "fixed",
+    "_hdg_": "heading",
+    "_hrc_": "hierarchical",
+    "_sa_": "structure_aware",
+}
 
 VALID_LABELS = {"0", "1", "2"}
 LABEL_NAMES = {
@@ -107,23 +117,265 @@ def save_rows(path: Path, rows: list[dict], fieldnames: list[str]) -> None:
     os.replace(tmp_path, path)
 
 
-def load_full_texts(chunk_ids: set[str]) -> dict[str, str]:
-    """Ambil teks chunk penuh dari index heading, jika file tersedia."""
+def detect_indexes(chunk_ids: set[str]) -> list[str]:
+    """Tentukan folder index yang perlu dibaca dari suffix chunk_id."""
+    strategies = set()
+    for chunk_id in chunk_ids:
+        for suffix, strategy in INDEX_BY_SUFFIX.items():
+            if suffix in chunk_id:
+                strategies.add(strategy)
+                break
+    return sorted(strategies) or ["heading"]
+
+
+def load_full_texts(chunk_ids: set[str], chunks_path: Path | None = None) -> dict[str, str]:
+    """Ambil teks chunk penuh dari index yang sesuai (heading/fixed/hierarchical/structure_aware)."""
+    if not chunk_ids:
+        return {}
+    if chunks_path is not None:
+        paths = [chunks_path]
+    else:
+        paths = [INDEX_ROOT / strategy / "chunks_meta.jsonl" for strategy in detect_indexes(chunk_ids)]
+
     texts: dict[str, str] = {}
-    if not CHUNKS_PATH.exists():
-        return texts
-    try:
-        with CHUNKS_PATH.open(encoding="utf-8") as f:
-            for raw in f:
-                try:
-                    rec = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
-                cid = rec.get("chunk_id")
-                if cid in chunk_ids:
-                    texts[cid] = rec.get("text", "")
-    except OSError:
-        return texts
+    for path in paths:
+        if not path.exists():
+            continue
+        try:
+            with path.open(encoding="utf-8") as f:
+                for raw in f:
+                    try:
+                        rec = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    cid = rec.get("chunk_id")
+                    if cid in chunk_ids:
+                        texts[cid] = rec.get("text", "")
+        except OSError:
+            continue
+        if len(texts) == len(chunk_ids):
+            break
+    return texts
+
+
+SENTENCE_END_RE = re.compile(r"""[.!?…](?:["'”’)\]]*)\s*$""")
+SENTENCE_BOUNDARY_RE = re.compile(r"""[.!?…](?:["'”’)\]]*)(?=\s+(?:[A-Z0-9(\[])|$)""")
+CHUNK_CRUMB_RE = re.compile(r"^\s*\[[^\]]+\]\s*\n?")
+CHUNK_NUMBER_RE = re.compile(r"_(\d+)$")
+PAGE_TAIL_RE = re.compile(
+    r"(?im)^\s*(?:(?:page|hal(?:aman)?\.?)\s*)?\d+(?:\s*(?:dari|of)\s*\d+)?\s*$"
+    r"|^\s*\d+\s*\|\s*P\s*a\s*g\s*e\s*$"
+)
+MAX_EXTRA_WORDS = 300
+BOILERPLATE_PATTERNS = (
+    "disclaimer",
+    "mahkamah agung republik indonesia",
+    "pelaksanaan fungsi peradilan",
+    "transparansi dan akuntabilitas",
+    "keterkinian informasi",
+    "kepaniteraan mahkamah agung",
+    "hubungi kepaniteraan",
+    "informasi yang termuat pada situs",
+)
+BOILERPLATE_MARKERS = (
+    "disclaimer kepaniteraan",
+    "pelaksanaan fungsi peradilan",
+    "transparansi dan akuntabilitas",
+    "keterkinian informasi",
+    "hubungi kepaniteraan",
+    "mahkamah agung republik indonesia berusaha",
+    "informasi yang termuat pada situs",
+    "harap segera hubungi",
+    "kepaniteraan mahkamah agung ri melalui",
+)
+TRAILING_PAGE_RE = re.compile(r"(?i)\s*(?:halaman|hal\.?)\s*\d+(?:\s*dari\s*\d+)?\s*$")
+LEADING_PAGE_RE = re.compile(r"(?i)^\s*(?:\d{1,4}|page\s*\d+|halaman\s*\d+)\s*\n")
+FOOTNOTE_RE = re.compile(r"((?<=[A-Za-z])[”’\"']?[.!?][”’\"']?)\d{1,3}\s*$")
+CONTINUATION_WORDS_RE = re.compile(
+    r"^(?:dan|atau|serta|yang|untuk|dengan|dalam|pada|oleh|karena|sebagaimana|"
+    r"yaitu|yakni|adalah|tidak|belum|masih|akan|dapat|harus|tetapi|namun)\b",
+    re.IGNORECASE,
+)
+
+
+def ends_sentence(text: str) -> bool:
+    return bool(SENTENCE_END_RE.search(text.rstrip()))
+
+
+def strip_chunk_crumb(text: str) -> str:
+    return CHUNK_CRUMB_RE.sub("", text, count=1).strip()
+
+
+def strip_trailing_page_noise(text: str) -> str:
+    text = text.replace("\ufeff", "")
+    lines = text.rstrip().splitlines()
+    while lines and PAGE_TAIL_RE.match(lines[-1].strip()):
+        lines.pop()
+    text = "\n".join(lines).rstrip()
+    text = TRAILING_PAGE_RE.sub("", text).rstrip()
+    return FOOTNOTE_RE.sub(r"\1", text).rstrip()
+
+
+def strip_trailing_boilerplate(text: str) -> str:
+    """Buang ekor disclaimer/footer administratif di akhir chunk."""
+    lowered = text.lower()
+    cut = len(text)
+    for marker in BOILERPLATE_MARKERS:
+        idx = lowered.rfind(marker)
+        if idx > 80 and idx >= int(len(text) * 0.55):
+            cut = min(cut, idx)
+    if cut < len(text):
+        text = text[:cut].rstrip()
+    return text
+
+
+def strip_leading_page_noise(text: str) -> str:
+    return LEADING_PAGE_RE.sub("", text.lstrip(), count=1).strip()
+
+
+def is_boilerplate(text: str) -> bool:
+    lowered = text.lower()
+    hits = sum(1 for pattern in BOILERPLATE_PATTERNS if pattern in lowered)
+    return hits >= 2 or lowered.lstrip().startswith("disclaimer")
+
+
+def looks_like_continuation(base: str, piece: str, same_section: bool) -> bool:
+    """Heuristik: apakah potongan berikutnya melanjutkan kalimat yang sama?"""
+    piece = strip_leading_page_noise(piece)
+    if not piece:
+        return False
+    first = piece[0]
+    if first.islower() or first in ",;:)-–—":
+        return True
+    if CONTINUATION_WORDS_RE.match(piece):
+        return True
+    if same_section and not re.match(r"^(?:\d+\.|[A-Z]\.|BAB\b|Pasal\b|Menimbang\b|DUDUK\b|PERTIMBANGAN\b|AMAR\b)", piece):
+        return True
+    return False
+
+
+def finalize_display(text: str) -> str:
+    """Rapikan akhir tampilan; jangan biarkan berhenti di tengah kalimat."""
+    text = text.rstrip()
+    if ends_sentence(text):
+        return text
+    if is_boilerplate(text) and len(text.split()) < 100:
+        return "[Teks chunk hanya berisi disclaimer/footer administratif.]"
+    if text.endswith((";", ",", ":")):
+        return text[:-1].rstrip() + "."
+    return text + " …"
+
+
+def chunk_sort_key(rec: dict) -> tuple[int, str]:
+    match = CHUNK_NUMBER_RE.search(rec.get("chunk_id", ""))
+    return (int(match.group(1)) if match else 0, rec.get("chunk_id", ""))
+
+
+def load_display_texts(chunk_ids: set[str], chunks_path: Path | None = None) -> dict[str, str]:
+    """Teks chunk + sambungan chunk berikutnya sampai akhir kalimat (khusus tampilan).
+
+    Tidak mengubah data chunk/index. Jika teks chunk berakhir di tengah kalimat,
+    chunk berikutnya dari dokumen yang sama disambungkan sampai ditemukan . ? !
+    dengan batas tambahan MAX_EXTRA_WORDS kata.
+    """
+    if not chunk_ids:
+        return {}
+    if chunks_path is not None:
+        paths = [chunks_path]
+    else:
+        paths = [INDEX_ROOT / strategy / "chunks_meta.jsonl" for strategy in detect_indexes(chunk_ids)]
+
+    requested = set(chunk_ids)
+    by_doc: dict[str, list[dict]] = {}
+    for path in paths:
+        if not path.exists():
+            continue
+
+        # Pass 1: dokumen mana saja yang perlu diambil seluruh chunk-nya.
+        wanted_docs: set[str] = set()
+        try:
+            with path.open(encoding="utf-8") as f:
+                for raw in f:
+                    try:
+                        rec = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    if rec.get("chunk_id") in requested:
+                        wanted_docs.add(rec.get("doc_id", ""))
+        except OSError:
+            continue
+        if not wanted_docs:
+            continue
+
+        # Pass 2: simpan semua chunk dari dokumen tersebut agar urutannya utuh.
+        try:
+            with path.open(encoding="utf-8") as f:
+                for raw in f:
+                    try:
+                        rec = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    doc_id = rec.get("doc_id", "")
+                    if doc_id in wanted_docs:
+                        by_doc.setdefault(doc_id, []).append(rec)
+        except OSError:
+            continue
+
+    for doc_chunks in by_doc.values():
+        doc_chunks.sort(key=chunk_sort_key)
+
+    texts: dict[str, str] = {}
+    for doc_chunks in by_doc.values():
+        for pos, rec in enumerate(doc_chunks):
+            cid = rec.get("chunk_id", "")
+            if cid not in requested:
+                continue
+            base = strip_trailing_boilerplate(strip_trailing_page_noise(rec.get("text", "")))
+            text = base
+            if not ends_sentence(base):
+                base_words = len(base.split())
+                continuation = ""
+                completed = False
+                for nxt in doc_chunks[pos + 1:]:
+                    piece = strip_leading_page_noise(strip_trailing_boilerplate(
+                        strip_trailing_page_noise(strip_chunk_crumb(nxt.get("text", "")))
+                    ))
+                    if not piece or is_boilerplate(piece):
+                        continue
+                    same_section = nxt.get("heading", "") == rec.get("heading", "")
+                    if not looks_like_continuation(base, piece, same_section):
+                        break
+                    continuation = f"{continuation} {piece}".strip()
+                    combined = f"{base} {continuation}".strip()
+                    match = SENTENCE_BOUNDARY_RE.search(combined, pos=len(base))
+                    if match:
+                        text = combined[: match.end()].strip()
+                        completed = True
+                        break
+                    if len(continuation.split()) >= MAX_EXTRA_WORDS or len(combined.split()) - base_words >= MAX_EXTRA_WORDS:
+                        break
+                if not completed and not base.endswith((";", ",", ":")):
+                    # Fallback: lanjutkan saja ke chunk berikutnya (tetap lewati
+                    # boilerplate) sampai batas kalimat, walau awal chunk
+                    # berikutnya berupa huruf kapital/heading.
+                    for nxt in doc_chunks[pos + 1:]:
+                        piece = strip_leading_page_noise(strip_trailing_boilerplate(
+                            strip_trailing_page_noise(strip_chunk_crumb(nxt.get("text", "")))
+                        ))
+                        if not piece or is_boilerplate(piece):
+                            continue
+                        continuation = f"{continuation} {piece}".strip()
+                        combined = f"{base} {continuation}".strip()
+                        match = SENTENCE_BOUNDARY_RE.search(combined, pos=len(base))
+                        if match:
+                            text = combined[: match.end()].strip()
+                            completed = True
+                            break
+                        if len(continuation.split()) >= MAX_EXTRA_WORDS:
+                            break
+                if not completed:
+                    text = finalize_display(base)
+            texts[cid] = text
     return texts
 
 
@@ -268,6 +520,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Jangan baca chunks_meta.jsonl; cukup pakai passage_preview dari CSV.",
     )
+    parser.add_argument(
+        "--chunks",
+        type=Path,
+        help="Path chunks_meta.jsonl kustom (default: deteksi otomatis dari suffix chunk_id).",
+    )
     return parser.parse_args()
 
 
@@ -280,6 +537,8 @@ def main() -> None:
     else:
         annotator = (args.annotator or choose_annotator()).upper()
         path = BENCH_DIR / f"annotation_annotator_{annotator}.csv"
+    if args.chunks is not None and not args.chunks.is_absolute():
+        args.chunks = BASE_DIR / args.chunks
 
     if not path.exists():
         print(f"Error: file tidak ditemukan: {path}")
@@ -324,7 +583,7 @@ def main() -> None:
     full_text: dict[str, str] = {}
     if not args.no_fulltext:
         chunk_ids = {r["chunk_id"] for r in active_rows if r.get("chunk_id")}
-        full_text = load_full_texts(chunk_ids)
+        full_text = load_display_texts(chunk_ids, args.chunks)
         if not full_text:
             print("Catatan: teks penuh tidak tersedia; memakai passage_preview dari CSV.")
 

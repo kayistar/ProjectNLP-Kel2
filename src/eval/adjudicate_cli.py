@@ -45,7 +45,7 @@ from annotate_cli import (  # noqa: E402
     VALID_LABELS,
     configure_console,
     line,
-    load_full_texts,
+    load_display_texts,
     load_rows,
     save_rows,
     wrap,
@@ -592,6 +592,8 @@ def parse_args() -> argparse.Namespace:
                         help="Hanya adjudikasi query tertentu, misalnya Q_001.")
     parser.add_argument("--no-fulltext", action="store_true",
                         help="Jangan baca chunks_meta.jsonl; cukup pakai passage_preview.")
+    parser.add_argument("--chunks", type=Path,
+                        help="Path chunks_meta.jsonl kustom (default: deteksi otomatis dari suffix chunk_id).")
     parser.add_argument("--report-only", action="store_true",
                         help="Hitung statistik dan tulis output tanpa mode interaktif.")
     parser.add_argument("--allow-partial", action="store_true",
@@ -606,6 +608,8 @@ def main() -> None:
     args.file_b = args.file_b if args.file_b.is_absolute() else BASE_DIR / args.file_b
     args.log = args.log if args.log.is_absolute() else BASE_DIR / args.log
     args.qrels = args.qrels if args.qrels.is_absolute() else BASE_DIR / args.qrels
+    if args.chunks is not None and not args.chunks.is_absolute():
+        args.chunks = BASE_DIR / args.chunks
     args.log.parent.mkdir(parents=True, exist_ok=True)
     args.qrels.parent.mkdir(parents=True, exist_ok=True)
 
@@ -674,7 +678,7 @@ def main() -> None:
     full_text: dict[str, str] = {}
     if not args.no_fulltext:
         chunk_ids = {str(d["row_a"].get("chunk_id", "")) for d in active}
-        full_text = load_full_texts(chunk_ids)
+        full_text = load_display_texts(chunk_ids, args.chunks)
         if not full_text:
             print("\nCatatan: teks penuh tidak tersedia; memakai passage_preview dari CSV.")
     q_meta = build_q_meta(a_rows)

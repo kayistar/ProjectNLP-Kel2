@@ -98,3 +98,60 @@ input sehingga adjudikasi bisa dilanjutkan kapan saja.
 
 `src/eval/adjudicate_qrels.py` tetap tersedia sebagai alias kompatibilitas dan
 sekarang menjalankan CLI yang sama.
+
+## Gabung Qrels & Evaluasi Retrieval
+
+Setelah qrels lama dan qrels pooling sama-sama final:
+
+```bash
+# Gabung pada level dokumen, relevance maksimum, duplikat dihapus
+python src/eval/merge_qrels.py
+
+# Evaluasi A1/A2 dengan qrels gabungan
+python src/eval/eval_retrieval.py \
+  --qrels benchmark/qrels_all.tsv \
+  --out runs/retrieval_ablation_a1_a2_adjudicated.json
+```
+
+`merge_qrels.py` menghasilkan `benchmark/qrels_all.tsv`; `eval_retrieval.py`
+mendukung `--qrels`, `--out`, dan `--strategies` agar hasil eksperimen lama
+tidak tertimpa.
+
+## Fair Pooling Lintas Strategi
+
+Untuk perbandingan chunking yang adil, kandidat dev diambil dari semua strategi
+(`fixed`, `heading`, `structure_aware`, `hierarchical`) dan semua retriever
+(BM25, dense, hybrid RRF), lalu digabung per dokumen. Label lama dipertahankan;
+hanya pasangan baru yang perlu dianotasi.
+
+```bash
+# Buat fair pool dev, top-5 per sistem
+python src/eval/generate_fair_pool.py --prefix fairpool_dev --top-k 5
+
+# Anotasi A dan B
+python src/eval/annotate_cli.py --file benchmark/fairpool_dev_annotator_A.csv
+python src/eval/annotate_cli.py --file benchmark/fairpool_dev_annotator_B.csv
+
+# Adjudikasi
+python src/eval/adjudicate_cli.py \
+  --file-a benchmark/fairpool_dev_annotator_A.csv \
+  --file-b benchmark/fairpool_dev_annotator_B.csv \
+  --log benchmark/disagreement_log_fairpool_dev.csv \
+  --qrels benchmark/qrels_fairpool_dev.tsv
+
+# Evaluasi pada qrels fair pool
+python src/eval/eval_retrieval.py \
+  --qrels benchmark/qrels_fairpool_dev.tsv \
+  --out runs/retrieval_ablation_fairpool.json
+```
+
+Pool lebih dalam untuk Q_052 (fokus bukti/silsilah):
+
+```bash
+python src/eval/generate_q052_pool.py
+```
+
+Script itu memilih chunk structure-aware yang paling cocok (BM25 + bonus kata
+“silsilah”, “bukti”, “penetapan ahli waris”, “keterangan saksi”), satu chunk
+terbaik per dokumen, lalu menulis 20 kandidat ke
+`benchmark/q052_deep_annotator_A.csv` dan `B.csv`.

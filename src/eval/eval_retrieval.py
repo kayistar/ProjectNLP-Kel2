@@ -1,5 +1,6 @@
 """Evaluate retrieval ablations A1 (chunking) and A2 (BM25 vs Dense vs Hybrid RRF) on qrels."""
 
+import argparse
 import csv
 import json
 import math
@@ -108,17 +109,48 @@ def retrieve_for_strategy(strategy: str, queries: list[dict], model: SentenceTra
     return bm25_res, dense_res, hybrid_res
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Evaluasi retrieval A1/A2 pada qrels yang dipilih.")
+    parser.add_argument(
+        "--qrels",
+        type=Path,
+        default=BENCH_DIR / "qrels.tsv",
+        help="File qrels (default: benchmark/qrels.tsv).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=RUNS_DIR / "retrieval_ablation_a1_a2.json",
+        help="File output JSON (default: runs/retrieval_ablation_a1_a2.json).",
+    )
+    parser.add_argument(
+        "--strategies",
+        nargs="+",
+        default=["fixed", "heading", "structure_aware", "hierarchical"],
+        help="Strategi chunking yang dievaluasi.",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    qrels_path = BENCH_DIR / "qrels.tsv"
+    qrels_path = args.qrels if args.qrels.is_absolute() else BASE_DIR / args.qrels
+    out_path = args.out if args.out.is_absolute() else BASE_DIR / args.out
+
     if not qrels_path.exists():
-        qrels_path = BENCH_DIR / "qrels_draft.tsv"
+        fallback = BENCH_DIR / "qrels_draft.tsv"
+        if qrels_path == BENCH_DIR / "qrels.tsv" and fallback.exists():
+            qrels_path = fallback
+        else:
+            raise SystemExit(f"File qrels tidak ditemukan: {qrels_path}")
+
     qrels = load_qrels(qrels_path)
     dev_queries = [q for q in load_queries(BENCH_DIR / "dev.jsonl") if q["answerability"] == "answerable"]
 
     model = SentenceTransformer("intfloat/multilingual-e5-small", local_files_only=True)
     report = {"qrels_used": qrels_path.name, "results": {}}
-    for strat in ["fixed", "heading", "structure_aware", "hierarchical"]:
+    for strat in args.strategies:
         bm, dn, hy = retrieve_for_strategy(strat, dev_queries, model)
         report["results"][strat] = {
             "bm25": eval_rankings(bm, qrels),
@@ -129,8 +161,9 @@ def main() -> None:
         for mode, m in report["results"][strat].items():
             print(f"  {mode:12s}: {m}")
 
-    (RUNS_DIR / "retrieval_ablation_a1_a2.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print("\nSaved -> runs/retrieval_ablation_a1_a2.json")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"\nSaved -> {out_path}")
 
 
 if __name__ == "__main__":
