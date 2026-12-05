@@ -39,6 +39,11 @@ logs/
 runs/
 *.log
 
+# Frontend Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
 # OS & Editor temporary files
 .DS_Store
 Thumbs.db
