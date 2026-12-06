@@ -270,9 +270,11 @@ def metrics_summary():
         b0_b2 = json.loads(p_b.read_text(encoding="utf-8"))
 
     ret = {}
-    p_r = runs_dir / "retrieval_ablation_a1_a2_adjudicated.json"
-    if p_r.exists():
-        ret = json.loads(p_r.read_text(encoding="utf-8"))
+    for fname in ("retrieval_ablation_fairpool.json", "retrieval_ablation_a1_a2_adjudicated.json"):
+        p_r = runs_dir / fname
+        if p_r.exists():
+            ret = json.loads(p_r.read_text(encoding="utf-8"))
+            break
 
     rt = {}
     p_rt = runs_dir / "redteam_baseline_report.json"
