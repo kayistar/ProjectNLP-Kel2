@@ -14,16 +14,16 @@ env/
 *.key
 *.pem
 
-# Raw dataset & un-anonymized data (PII / large files - jangan di-push ke Git)
+# Raw PDFs & oversized files (>100MB GitHub limit)
 Dataset/
-warisai_dataset/raw/
-warisai_dataset/processed/
-warisai_dataset/indexes/
 *.pdf
 *.zip
+warisai_dataset/raw/
+warisai_dataset/processed/text/
+warisai_dataset/processed/chunks/chunks_hierarchical.jsonl
+warisai_dataset/indexes/hierarchical/chunks_meta.jsonl
 
-# Vector indices, embeddings, model weights & LoRA adapters
-*.faiss
+# Model weights & LoRA adapters (jangan di-push ke Git)
 *.index
 *.bin
 *.pt
