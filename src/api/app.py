@@ -265,9 +265,14 @@ def get_traces(limit: int = 15):
 def metrics_summary():
     runs_dir = BASE_DIR / "runs"
     b0_b2 = []
-    p_b = runs_dir / "b0_b1_b2_summary.json"
-    if p_b.exists():
-        b0_b2 = json.loads(p_b.read_text(encoding="utf-8"))
+    for cfg in ("B0", "B1", "B2", "B3"):
+        p_cfg = runs_dir / cfg / "summary.json"
+        if p_cfg.exists():
+            b0_b2.append(json.loads(p_cfg.read_text(encoding="utf-8")))
+    if not b0_b2:
+        p_b = runs_dir / "b0_b1_b2_summary.json"
+        if p_b.exists():
+            b0_b2 = json.loads(p_b.read_text(encoding="utf-8"))
 
     ret = {}
     for fname in ("retrieval_ablation_fairpool.json", "retrieval_ablation_a1_a2_adjudicated.json"):
