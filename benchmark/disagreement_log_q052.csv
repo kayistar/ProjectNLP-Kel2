@@ -1,0 +1,6 @@
+query_id,chunk_id,doc_id,query,label_A,label_B,adjudicated_label,resolution_notes,status,category,rank,document_type,heading,page_start,notes_A,notes_B
+Q_052,PA_0139_sa_0018,PA_0139,"Dalam putusan penetapan ahli waris, bukti apa saja yang dipertimbangkan hakim untuk menetapkan silsilah pewaris?",0,1,,,PENDING,analisis_putusan,1,court_decision,PERTIMBANGAN HUKUM,9,,
+Q_052,PA_0162_sa_0110,PA_0162,"Dalam putusan penetapan ahli waris, bukti apa saja yang dipertimbangkan hakim untuk menetapkan silsilah pewaris?",0,1,,,PENDING,analisis_putusan,4,court_decision,PERTIMBANGAN HUKUM,51,,
+Q_052,PA_0001_sa_0121,PA_0001,"Dalam putusan penetapan ahli waris, bukti apa saja yang dipertimbangkan hakim untuk menetapkan silsilah pewaris?",1,2,,,PENDING,analisis_putusan,5,court_decision,PERTIMBANGAN HUKUM,67,,
+Q_052,PA_0194_sa_0032,PA_0194,"Dalam putusan penetapan ahli waris, bukti apa saja yang dipertimbangkan hakim untuk menetapkan silsilah pewaris?",0,1,,,PENDING,analisis_putusan,6,court_decision,DUDUK PERKARA,3,,
+Q_052,PA_0126_sa_0006,PA_0126,"Dalam putusan penetapan ahli waris, bukti apa saja yang dipertimbangkan hakim untuk menetapkan silsilah pewaris?",0,1,,,PENDING,analisis_putusan,19,court_decision,DUDUK PERKARA,3,,

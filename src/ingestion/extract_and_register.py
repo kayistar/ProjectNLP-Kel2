@@ -18,6 +18,7 @@ FOLDER_CONFIG = [
     ("KHI", "normative", "KHI"),
     ("Direktori Putusan", "court_decision", "PA"),
     ("Badilag", "commentary", "ART"),
+    ("lainnya", "commentary", "OTH"),
 ]
 
 

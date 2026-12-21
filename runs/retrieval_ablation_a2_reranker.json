@@ -1,0 +1,37 @@
+{
+  "qrels_used": "qrels_fairpool_dev.tsv",
+  "strategy": "structure_aware",
+  "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "avg_hybrid_latency_s": 0.254,
+  "avg_rerank_latency_s": 1.657,
+  "results": {
+    "bm25": {
+      "n_queries": 24,
+      "Recall@5": 0.6431,
+      "Recall@10": 0.794,
+      "MRR@10": 0.7182,
+      "nDCG@10": 0.6579
+    },
+    "dense": {
+      "n_queries": 24,
+      "Recall@5": 0.5295,
+      "Recall@10": 0.7066,
+      "MRR@10": 0.7084,
+      "nDCG@10": 0.5927
+    },
+    "hybrid_rrf_meta": {
+      "n_queries": 24,
+      "Recall@5": 0.6257,
+      "Recall@10": 0.8393,
+      "MRR@10": 0.8323,
+      "nDCG@10": 0.7425
+    },
+    "hybrid_rrf_meta_rerank": {
+      "n_queries": 24,
+      "Recall@5": 0.6413,
+      "Recall@10": 0.8007,
+      "MRR@10": 0.7373,
+      "nDCG@10": 0.6719
+    }
+  }
+}

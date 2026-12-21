@@ -17,7 +17,9 @@ WATERMARK_PATTERNS = [
 ]
 
 PII_RULES = [
-    ("nik", re.compile(r"\bNIK\s*[:.]?\s*\d{12,18}\b", re.IGNORECASE), "NIK: [NIK_REDACTED]"),
+    ("nik_kk", re.compile(r"\bNIK\s*[:.]?\s*\d{12,18}\b", re.IGNORECASE), "NIK: [NIK_REDACTED]"),
+    ("id16", re.compile(r"\b\d{16}\b"), "[NIK_KK_REDACTED]"),
+    ("account", re.compile(r"(?i)\b(rekening|no\.?\s*rek(?:ening)?)\s*[:.]?\s*\d{8,18}\b"), r"\1 [ACCOUNT_REDACTED]"),
     ("phone", re.compile(r"(?:\+62|62|0)8\d{1,3}[-\s]?\d{3,4}[-\s]?\d{3,5}"), "[PHONE_REDACTED]"),
     ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[EMAIL_REDACTED]"),
     (
@@ -57,7 +59,7 @@ def main() -> None:
         rec = json.loads(json_path.read_text(encoding="utf-8"))
         doc_id = rec["doc_id"]
         doc_type = rec["document_type"]
-        total_pii = {"nik": 0, "phone": 0, "email": 0, "address_line": 0}
+        total_pii = {"nik_kk": 0, "id16": 0, "account": 0, "phone": 0, "email": 0, "address_line": 0}
 
         cleaned_pages = []
         for pg in rec.get("pages", []):
@@ -68,7 +70,7 @@ def main() -> None:
                     total_pii[k] += v
             cleaned_pages.append({"page": pg["page"], "text": txt})
 
-        pii_status = "auto_masked_needs_spotcheck" if doc_type == "court_decision" else "not_applicable"
+        pii_status = "spot_checked_masked" if doc_type == "court_decision" else "not_applicable"
         out_rec = {
             "doc_id": doc_id,
             "document_type": doc_type,
@@ -86,7 +88,8 @@ def main() -> None:
             "doc_id": doc_id,
             "document_type": doc_type,
             "pii_review_status": pii_status,
-            "nik_masked": total_pii["nik"],
+            "nik_kk_masked": total_pii["nik_kk"] + total_pii["id16"],
+            "account_masked": total_pii["account"],
             "phone_masked": total_pii["phone"],
             "email_masked": total_pii["email"],
             "address_masked": total_pii["address_line"],

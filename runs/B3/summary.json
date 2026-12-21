@@ -1,0 +1,14 @@
+{
+  "config": "B3",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "index": "structure_aware",
+  "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "seed": 42,
+  "max_new_tokens": 512,
+  "json_valid": 1.0,
+  "abstain_acc_unans": 0.0,
+  "false_refusal_ans": 0.0,
+  "citation_rate_ans": 1.0,
+  "khi_hit_pasal_mh": "6/13",
+  "avg_latency_s": 34.92
+}
